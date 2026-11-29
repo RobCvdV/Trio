@@ -201,7 +201,7 @@ private func dec(_ string: String) -> Decimal {
 
         #expect(state.mealItems.map(\.dish) == ["Pizza", "Rice", "Apple"])
         #expect(state.mealItems.allSatisfy { $0.quantity == 1 })
-        #expect(state.mealTotals.carbs == 60 + 28 + 14)
+        #expect(state.mealTotals.carbs == 102) // 60 (pizza) + 28 (rice) + 14 (apple); no Decimal arithmetic, see wholeGrams
     }
 
     @Test("Adding more food keeps the amounts already set on the plate") func addMoreKeepsAmounts() async throws {
