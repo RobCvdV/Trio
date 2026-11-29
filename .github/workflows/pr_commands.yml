@@ -8,6 +8,9 @@ run-name: "PR command on #${{ github.event.issue.number }}"
 #   /testflight                 build, test, then deploy to TestFlight
 #   /testflight skip-tests      build (compile only), then deploy to TestFlight
 #
+# If "Build & Test (branch)" has been switched off, the command switches it back
+# on first and says so in a reply, so that never blocks a build.
+#
 # Only the repository owner and collaborators can use the commands. The comment
 # gets a 👀 reaction when it is picked up and 🚀 once the run has started (or a
 # reply explaining what went wrong). Progress shows up on the pull request as the
@@ -21,7 +24,7 @@ on:
     types: [created]
 
 permissions:
-  actions: write # start Build & Test
+  actions: write # start Build & Test, and switch it back on when it was switched off
   issues: write # react to / answer the comment
   pull-requests: read
 
@@ -66,6 +69,22 @@ jobs:
             exit 0
           fi
 
+          # Switch Build & Test back on if something switched it off (it has happened
+          # several times without a known cause), and report it in a reply.
+          NOTE=""
+          WORKFLOW_JSON=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/build_and_test.yml")
+          WORKFLOW_STATE=$(echo "$WORKFLOW_JSON" | jq -r .state)
+          if [ "$WORKFLOW_STATE" != "active" ]; then
+            SINCE=$(echo "$WORKFLOW_JSON" | jq -r .updated_at)
+            if gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/build_and_test.yml/enable" > /dev/null 2> enable_error.txt; then
+              NOTE="**Build & Test** was switched off (\`$WORKFLOW_STATE\`, last changed $SINCE). Switched it back on."
+              echo "::warning::Build & Test was $WORKFLOW_STATE since $SINCE; switched it back on."
+            else
+              NOTE="**Build & Test** is switched off (\`$WORKFLOW_STATE\`, last changed $SINCE) and switching it back on failed: $(cat enable_error.txt)"
+              echo "::error::$NOTE"
+            fi
+          fi
+
           DEFAULT_BRANCH=$(gh api "repos/$GITHUB_REPOSITORY" --jq .default_branch)
           echo "Starting Build & Test for PR #$PR_NUMBER (tests: $RUN_TESTS, TestFlight: $TESTFLIGHT) from $DEFAULT_BRANCH"
           if ! gh workflow run build_and_test.yml --repo "$GITHUB_REPOSITORY" --ref "$DEFAULT_BRANCH" \
@@ -75,12 +94,16 @@ jobs:
               echo '```'
               cat error.txt
               echo '```'
+              [ -n "$NOTE" ] && { echo; echo "$NOTE"; }
               echo "If it says the workflow is disabled, turn it on in the Actions tab: Build & Test (branch) → Enable workflow."
             } > reply.md
             gh pr comment "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --body-file reply.md
             exit 1
           fi
           gh api "repos/$GITHUB_REPOSITORY/issues/comments/$COMMENT_ID/reactions" -f content=rocket > /dev/null
+          if [ -n "$NOTE" ]; then
+            gh pr comment "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --body "$NOTE Started \`$COMMAND\` anyway."
+          fi
           {
             echo "### Started Build & Test for PR #$PR_NUMBER"
             echo "- Tests: $RUN_TESTS"
