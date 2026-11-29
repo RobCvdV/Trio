@@ -65,6 +65,14 @@ private func makeState(fatAndProtein: Bool = false) -> Treatments.StateModel {
     return state
 }
 
+private extension Treatments.StateModel {
+    /// Ticks the food in the "Add Food" list, then sets its amount on the plate (quick choice or typed amount).
+    func put(_ preset: MealPresetStored, _ quantity: Decimal) {
+        addPresets([preset])
+        setMealQuantity(quantity, for: preset.objectID)
+    }
+}
+
 private func dec(_ string: String) -> Decimal {
     Decimal(string: string, locale: Locale(identifier: "en_US_POSIX"))!
 }
@@ -165,6 +173,11 @@ private func dec(_ string: String) -> Decimal {
         #expect(MealFormat.nutrients(carbs: dec("12.5"), fat: 0, protein: 0, showFatAndProtein: false) == "12.5 g carbs")
     }
 
+    @Test("The unit picker offers every unit with its own label") func unitPickerLabels() {
+        #expect(MealPortionUnit.allCases.map(\.pickerLabel) == ["Portion", "g", "ml", "Pieces"])
+        #expect(Set(MealPortionUnit.allCases.map(\.id)).count == MealPortionUnit.allCases.count)
+    }
+
     @Test("Portion labels") func portionLabels() {
         #expect(MealFormat.portionLabel(amount: 100, unit: .grams) == "100 g")
         #expect(MealFormat.portionLabel(amount: dec("37.5"), unit: .grams) == "37.5 g")
@@ -176,28 +189,53 @@ private func dec(_ string: String) -> Decimal {
 // MARK: - Composing a meal
 
 @Suite("Meal composer: putting a meal together", .serialized) @MainActor struct MealComposerTests {
-    @Test("Tapping a preset adds a whole portion each time") func tappingAddsPortions() async throws {
+    @Test("Ticking several foods in the list puts each on the plate with one portion, in the order ticked")
+    func addSeveralAtOnce() async throws {
         let fixture = try await MealFixture()
+        let rice = try fixture.rice()
         let pizza = try fixture.pizza()
+        let apple = try fixture.apple()
         let state = makeState()
 
-        state.addPortion(of: pizza)
-        #expect(state.mealQuantity(for: pizza.objectID) == 1)
-        #expect(state.mealTotals.carbs == 60)
+        state.addPresets([pizza, rice, apple])
 
-        state.addPortion(of: pizza)
-        #expect(state.mealItems.count == 1, "The same preset is counted up, not listed twice")
-        #expect(state.mealQuantity(for: pizza.objectID) == 2)
-        #expect(state.mealTotals.carbs == 120)
+        #expect(state.mealItems.map(\.dish) == ["Pizza", "Rice", "Apple"])
+        #expect(state.mealItems.allSatisfy { $0.quantity == 1 })
+        #expect(state.mealTotals.carbs == 60 + 28 + 14)
     }
 
-    @Test("Half a pizza chosen in the popup before it was in the meal") func halfPizzaFromQuickChoice() async throws {
+    @Test("Adding more food keeps the amounts already set on the plate") func addMoreKeepsAmounts() async throws {
+        let fixture = try await MealFixture()
+        let rice = try fixture.rice()
+        let apple = try fixture.apple()
+        let state = makeState()
+        state.put(rice, dec("1.5"))
+
+        // The list shows rice as "In meal"; if it were passed again it must not reset or add up.
+        state.addPresets([rice, apple])
+
+        #expect(state.mealItems.map(\.dish) == ["Rice", "Apple"])
+        #expect(state.mealQuantity(for: rice.objectID) == dec("1.5"))
+        #expect(state.mealQuantity(for: apple.objectID) == 1)
+    }
+
+    @Test("Adding nothing changes nothing") func addNothing() async throws {
+        let fixture = try await MealFixture()
+        let state = makeState()
+        state.addPresets([try fixture.rice()])
+
+        state.addPresets([])
+
+        #expect(state.mealItems.count == 1)
+    }
+
+    @Test("Half a pizza: add it, then pick ½ in the amount popup") func halfPizzaFromQuickChoice() async throws {
         let fixture = try await MealFixture()
         let pizza = try fixture.pizza()
         let state = makeState()
 
-        // The popup opened from the preset list passes the preset along, because it is not in the meal yet.
-        state.setMealQuantity(dec("0.5"), for: pizza.objectID, preset: pizza)
+        state.addPresets([pizza])
+        state.setMealQuantity(dec("0.5"), for: pizza.objectID)
 
         #expect(state.mealItems.count == 1)
         #expect(state.mealQuantity(for: pizza.objectID) == dec("0.5"))
@@ -209,7 +247,7 @@ private func dec(_ string: String) -> Decimal {
         let fixture = try await MealFixture()
         let rice = try fixture.rice()
         let state = makeState()
-        state.addPortion(of: rice)
+        state.addPresets([rice])
 
         let item = try #require(state.mealItems.first)
         state.setMealQuantity(item.quantity(forAmount: 150), for: item.id)
@@ -237,7 +275,7 @@ private func dec(_ string: String) -> Decimal {
         let item = MealItem(preset: pasta, quantity: 1)
 
         // 33 g of pasta = 24.75 g carbs
-        state.setMealQuantity(item.quantity(forAmount: 33), for: pasta.objectID, preset: pasta)
+        state.put(pasta, item.quantity(forAmount: 33))
 
         #expect(state.mealItems[0].totalCarbs == dec("24.75"))
         #expect(state.mealTotals.carbs == 25)
@@ -248,7 +286,7 @@ private func dec(_ string: String) -> Decimal {
         let bread = try fixture.preset("Bread", carbs: 25, portion: (1, "piece"))
         let state = makeState()
 
-        state.setMealQuantity(dec("0.5"), for: bread.objectID, preset: bread)
+        state.put(bread, dec("0.5"))
 
         #expect(state.mealTotals.carbs == 13)
     }
@@ -260,10 +298,10 @@ private func dec(_ string: String) -> Decimal {
         let apple = try fixture.apple()
         let state = makeState()
 
-        state.addPortion(of: rice)
+        state.addPresets([rice])
         state.setMealQuantity(dec("1.5"), for: rice.objectID)
-        state.setMealQuantity(dec("0.5"), for: pizza.objectID, preset: pizza)
-        state.addPortion(of: apple)
+        state.put(pizza, dec("0.5"))
+        state.addPresets([apple])
 
         #expect(state.mealItems.map(\.dish) == ["Rice", "Pizza", "Apple"], "Items stay in the order they were added")
         #expect(state.mealTotals.carbs == 86) // 42 (rice) + 30 (half pizza) + 14 (apple)
@@ -277,8 +315,8 @@ private func dec(_ string: String) -> Decimal {
         let pizza = try fixture.pizza()
         let state = makeState(fatAndProtein: true)
 
-        state.setMealQuantity(dec("1.5"), for: rice.objectID, preset: rice)
-        state.setMealQuantity(dec("0.5"), for: pizza.objectID, preset: pizza)
+        state.put(rice, dec("1.5"))
+        state.put(pizza, dec("0.5"))
 
         #expect(state.mealTotals == MealTotals(carbs: 72, fat: 12, protein: 15)) // protein: 4.5 + 10 = 14.5 → 15
     }
@@ -290,7 +328,7 @@ private func dec(_ string: String) -> Decimal {
         let fixture = try await MealFixture()
         let pizza = try fixture.pizza()
         let state = makeState()
-        state.setMealQuantity(dec(from), for: pizza.objectID, preset: pizza)
+        state.put(pizza, dec(from))
 
         state.addPortion(to: pizza.objectID)
 
@@ -304,7 +342,7 @@ private func dec(_ string: String) -> Decimal {
         let fixture = try await MealFixture()
         let pizza = try fixture.pizza()
         let state = makeState()
-        state.setMealQuantity(dec(from), for: pizza.objectID, preset: pizza)
+        state.put(pizza, dec(from))
 
         state.removePortion(of: pizza.objectID)
 
@@ -317,8 +355,8 @@ private func dec(_ string: String) -> Decimal {
         let pizza = try fixture.pizza()
         let apple = try fixture.apple()
         let state = makeState()
-        state.setMealQuantity(dec(from), for: pizza.objectID, preset: pizza)
-        state.addPortion(of: apple)
+        state.put(pizza, dec(from))
+        state.addPresets([apple])
 
         state.removePortion(of: pizza.objectID)
 
@@ -330,7 +368,7 @@ private func dec(_ string: String) -> Decimal {
         let fixture = try await MealFixture()
         let rice = try fixture.rice()
         let state = makeState()
-        state.addPortion(of: rice)
+        state.addPresets([rice])
 
         state.setMealQuantity(0, for: rice.objectID)
 
@@ -343,8 +381,8 @@ private func dec(_ string: String) -> Decimal {
         let rice = try fixture.rice()
         let pizza = try fixture.pizza()
         let state = makeState()
-        state.addPortion(of: rice)
-        state.addPortion(of: pizza)
+        state.addPresets([rice])
+        state.addPresets([pizza])
 
         state.removeMealItem(rice.objectID)
 
@@ -355,8 +393,8 @@ private func dec(_ string: String) -> Decimal {
     @Test("Clearing the meal removes everything") func clearMeal() async throws {
         let fixture = try await MealFixture()
         let state = makeState()
-        state.addPortion(of: try fixture.rice())
-        state.addPortion(of: try fixture.pizza())
+        state.addPresets([try fixture.rice()])
+        state.addPresets([try fixture.pizza()])
 
         state.clearMeal()
 
@@ -369,7 +407,7 @@ private func dec(_ string: String) -> Decimal {
         let rice = try fixture.rice()
         let pizza = try fixture.pizza()
         let state = makeState()
-        state.addPortion(of: rice)
+        state.addPresets([rice])
 
         state.setMealQuantity(2, for: pizza.objectID)
         state.addPortion(to: pizza.objectID)
@@ -385,8 +423,8 @@ private func dec(_ string: String) -> Decimal {
         let large = try fixture.preset("Pizza", carbs: 80)
         let state = makeState()
 
-        state.addPortion(of: small)
-        state.addPortion(of: large)
+        state.addPresets([small])
+        state.addPresets([large])
         state.removePortion(of: small.objectID)
 
         #expect(state.mealItems.count == 1)
@@ -398,7 +436,7 @@ private func dec(_ string: String) -> Decimal {
         let fixture = try await MealFixture()
         let rice = try fixture.rice()
         let state = makeState()
-        state.setMealQuantity(dec("1.5"), for: rice.objectID, preset: rice)
+        state.put(rice, dec("1.5"))
 
         // The user corrects the label value: 30 g carbs per 100 g
         rice.carbs = 30
@@ -414,7 +452,7 @@ private func dec(_ string: String) -> Decimal {
         let rice = try fixture.rice()
         let pizza = try fixture.pizza()
         let state = makeState()
-        state.addPortion(of: rice)
+        state.addPresets([rice])
 
         pizza.carbs = 70
         state.refreshMealItem(from: pizza)
@@ -428,7 +466,7 @@ private func dec(_ string: String) -> Decimal {
         let pizza = try fixture.pizza()
         _ = try fixture.rice()
         let state = makeState()
-        state.setMealQuantity(dec("0.5"), for: pizza.objectID, preset: pizza)
+        state.put(pizza, dec("0.5"))
 
         state.deletePreset(pizza)
 
@@ -451,7 +489,7 @@ private func dec(_ string: String) -> Decimal {
         let fixture = try await MealFixture()
         let rice = try fixture.rice()
         let state = makeState()
-        state.setMealQuantity(dec("1.5"), for: rice.objectID, preset: rice)
+        state.put(rice, dec("1.5"))
         #expect(state.hasUnappliedMealChanges)
 
         state.applyMeal()
@@ -464,7 +502,7 @@ private func dec(_ string: String) -> Decimal {
         let fixture = try await MealFixture()
         let state = makeState()
         state.carbs = 10 // e.g. a drink entered by hand
-        state.addPortion(of: try fixture.apple())
+        state.addPresets([try fixture.apple()])
 
         state.applyMeal()
 
@@ -475,7 +513,7 @@ private func dec(_ string: String) -> Decimal {
         let fixture = try await MealFixture()
         let pizza = try fixture.pizza()
         let state = makeState()
-        state.setMealQuantity(dec("0.5"), for: pizza.objectID, preset: pizza)
+        state.put(pizza, dec("0.5"))
         state.applyMeal()
         #expect(state.carbs == 30)
 
@@ -491,8 +529,8 @@ private func dec(_ string: String) -> Decimal {
         let pizza = try fixture.pizza()
         let rice = try fixture.rice()
         let state = makeState()
-        state.setMealQuantity(1, for: pizza.objectID, preset: pizza) // quick choice "1×"
-        state.setMealQuantity(rice.portionAmount!.decimalValue / 100, for: rice.objectID, preset: rice) // typed "100 g"
+        state.put(pizza, 1) // quick choice "1×"
+        state.put(rice, rice.portionAmount!.decimalValue / 100) // typed "100 g"
         state.applyMeal()
 
         state.setMealQuantity(dec("0.5"), for: pizza.objectID)
@@ -507,7 +545,7 @@ private func dec(_ string: String) -> Decimal {
     @Test("Applying again without changes does not count the meal twice") func applyIsIdempotent() async throws {
         let fixture = try await MealFixture()
         let state = makeState()
-        state.addPortion(of: try fixture.pizza())
+        state.addPresets([try fixture.pizza()])
 
         state.applyMeal()
         state.applyMeal()
@@ -520,8 +558,8 @@ private func dec(_ string: String) -> Decimal {
         let rice = try fixture.rice()
         let apple = try fixture.apple()
         let state = makeState()
-        state.addPortion(of: rice)
-        state.addPortion(of: apple)
+        state.addPresets([rice])
+        state.addPresets([apple])
         state.applyMeal()
         #expect(state.carbs == 42)
 
@@ -535,7 +573,7 @@ private func dec(_ string: String) -> Decimal {
         let fixture = try await MealFixture()
         let state = makeState()
         state.carbs = 15
-        state.addPortion(of: try fixture.pizza())
+        state.addPresets([try fixture.pizza()])
         state.applyMeal()
         #expect(state.carbs == 75)
 
@@ -550,7 +588,7 @@ private func dec(_ string: String) -> Decimal {
     @Test("Carbs lowered by hand never go negative when the meal is taken off") func neverNegative() async throws {
         let fixture = try await MealFixture()
         let state = makeState()
-        state.addPortion(of: try fixture.pizza())
+        state.addPresets([try fixture.pizza()])
         state.applyMeal()
 
         state.carbs = 20 // the user overrode the field by hand
@@ -564,7 +602,7 @@ private func dec(_ string: String) -> Decimal {
         let fixture = try await MealFixture()
         let pizza = try fixture.pizza()
         let state = makeState()
-        state.addPortion(of: pizza)
+        state.addPresets([pizza])
         state.applyMeal()
 
         state.carbs += 5 // a sauce, typed by hand
@@ -579,7 +617,7 @@ private func dec(_ string: String) -> Decimal {
         let pizza = try fixture.pizza()
         let state = makeState(fatAndProtein: true)
         state.fat = 2
-        state.setMealQuantity(dec("0.5"), for: pizza.objectID, preset: pizza)
+        state.put(pizza, dec("0.5"))
 
         state.applyMeal()
 
@@ -591,7 +629,7 @@ private func dec(_ string: String) -> Decimal {
     @Test("Fat and protein of presets are not applied while their entry is off") func skipsFatAndProteinWhenOff() async throws {
         let fixture = try await MealFixture()
         let state = makeState(fatAndProtein: false)
-        state.addPortion(of: try fixture.pizza())
+        state.addPresets([try fixture.pizza()])
 
         state.applyMeal()
 

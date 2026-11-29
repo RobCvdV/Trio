@@ -767,11 +767,10 @@ extension Treatments {
             mealItems.first(where: { $0.id == presetID })?.quantity ?? 0
         }
 
-        /// Adds a portion of `preset` to the meal, rounding up to the next whole portion (½ → 1, 1½ → 2).
-        func addPortion(of preset: MealPresetStored) {
-            if mealItems.contains(where: { $0.id == preset.objectID }) {
-                addPortion(to: preset.objectID)
-            } else {
+        /// Puts the food chosen in the preset list on the plate, one portion each, in the order given.
+        /// Food that is already on the plate keeps its amount.
+        func addPresets(_ presets: [MealPresetStored]) {
+            for preset in presets where !mealItems.contains(where: { $0.id == preset.objectID }) {
                 mealItems.append(MealItem(preset: preset, quantity: 1))
             }
         }
@@ -789,18 +788,14 @@ extension Treatments {
             setMealQuantity(item.quantity.rounded(scale: 0, roundingMode: .up) - 1, for: itemID)
         }
 
-        /// Sets the number of portions for an item already in the meal, or adds the preset with that quantity.
-        /// A quantity of zero or less removes the item.
-        func setMealQuantity(_ quantity: Decimal, for itemID: NSManagedObjectID, preset: MealPresetStored? = nil) {
+        /// Sets the number of portions of an item on the plate. A quantity of zero or less removes the item.
+        func setMealQuantity(_ quantity: Decimal, for itemID: NSManagedObjectID) {
             if quantity <= 0 {
                 removeMealItem(itemID)
                 return
             }
-            if let index = mealItems.firstIndex(where: { $0.id == itemID }) {
-                mealItems[index].quantity = quantity
-            } else if let preset {
-                mealItems.append(MealItem(preset: preset, quantity: quantity))
-            }
+            guard let index = mealItems.firstIndex(where: { $0.id == itemID }) else { return }
+            mealItems[index].quantity = quantity
         }
 
         func removeMealItem(_ itemID: NSManagedObjectID) {

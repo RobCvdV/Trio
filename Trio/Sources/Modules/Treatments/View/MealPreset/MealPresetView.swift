@@ -160,6 +160,8 @@ enum MealFormat {
 
 // MARK: - Meal composer
 
+/// The meal being put together, with its amounts, totals and the button to apply it to the treatment.
+/// Food is added through `MealPresetPickerView`; amounts are changed here.
 struct MealPresetView: View {
     @Bindable var state: Treatments.StateModel
 
@@ -167,52 +169,26 @@ struct MealPresetView: View {
     @Environment(\.dismiss) var dismiss
     @Environment(AppState.self) var appState
 
-    @State private var searchText = ""
-    @State private var presetEditor: PresetEditorTarget?
-    @State private var quantityEditor: QuantityEditorTarget?
-    @State private var presetToDelete: MealPresetStored?
+    @State private var showPicker = false
+    @State private var quantityEditor: MealItem?
     @State private var showClearMealConfirmation = false
 
-    @FetchRequest(
-        entity: MealPresetStored.entity(),
-        sortDescriptors: [NSSortDescriptor(key: "dish", ascending: true)]
-    ) var presets: FetchedResults<MealPresetStored>
-
-    private struct PresetEditorTarget: Identifiable {
-        let id = UUID()
-        let preset: MealPresetStored?
-    }
-
-    private struct QuantityEditorTarget: Identifiable {
-        let item: MealItem
-        /// Set when the preset is not in the meal yet.
-        let preset: MealPresetStored?
-        var id: NSManagedObjectID { item.id }
-    }
-
     private var showFatAndProtein: Bool { state.useFPUconversion }
-
-    private var filteredPresets: [MealPresetStored] {
-        let query = searchText.trimmingCharacters(in: .whitespaces)
-        guard !query.isEmpty else { return Array(presets) }
-        return presets.filter { ($0.dish ?? "").localizedCaseInsensitiveContains(query) }
-    }
 
     var body: some View {
         NavigationStack {
             Form {
+                currentMealSection
                 if !state.mealItems.isEmpty {
-                    currentMealSection
+                    totalsSection
                 }
-                presetsSection
                 if !state.mealItems.isEmpty || state.hasUnappliedMealChanges {
                     applyButton
                 }
             }
             .scrollContentBackground(.hidden)
             .background(appState.trioBackgroundColor(for: colorScheme))
-            .searchable(text: $searchText, prompt: Text("Search presets"))
-            .navigationTitle("Meal Presets")
+            .navigationTitle("Meal")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
@@ -220,56 +196,27 @@ struct MealPresetView: View {
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
-                        presetEditor = PresetEditorTarget(preset: nil)
+                        showPicker = true
                     } label: {
-                        HStack {
-                            Text("New Preset")
-                            Image(systemName: "plus")
-                        }
+                        Label("Add Food", systemImage: "plus")
                     }
                 }
             }
-            .sheet(item: $presetEditor) { target in
-                AddMealPresetView(
-                    preset: target.preset,
-                    displayFatAndProtein: showFatAndProtein,
-                    onSaved: { preset in
-                        state.refreshMealItem(from: preset)
-                        presetEditor = nil
-                    },
-                    onCancel: { presetEditor = nil }
-                )
+            .sheet(isPresented: $showPicker) {
+                MealPresetPickerView(state: state)
             }
-            .sheet(item: $quantityEditor) { target in
+            .sheet(item: $quantityEditor) { item in
                 MealQuantityEditor(
-                    item: target.item,
-                    isInMeal: target.preset == nil,
+                    item: item,
                     displayFatAndProtein: showFatAndProtein,
                     onCommit: { quantity in
-                        state.setMealQuantity(quantity, for: target.item.id, preset: target.preset)
+                        state.setMealQuantity(quantity, for: item.id)
                         quantityEditor = nil
                     },
                     onCancel: { quantityEditor = nil }
                 )
                 .presentationDetents([.medium, .large])
             }
-            .alert(
-                "Delete preset '\(presetToDelete?.dish ?? "")'?",
-                isPresented: Binding(
-                    get: { presetToDelete != nil },
-                    set: { if !$0 { presetToDelete = nil } }
-                ),
-                actions: {
-                    Button("Cancel", role: .cancel) { presetToDelete = nil }
-                    Button("Delete", role: .destructive) {
-                        if let preset = presetToDelete {
-                            state.deletePreset(preset)
-                        }
-                        presetToDelete = nil
-                    }
-                },
-                message: { Text("The preset is removed from your list. Your current meal is not changed.") }
-            )
             .confirmationDialog(
                 "Clear the current meal?",
                 isPresented: $showClearMealConfirmation,
@@ -284,6 +231,11 @@ struct MealPresetView: View {
 
     private var currentMealSection: some View {
         Section {
+            if state.mealItems.isEmpty {
+                Text("Nothing added yet. Choose food from your saved presets to put your meal together.")
+                    .foregroundStyle(.secondary)
+            }
+
             ForEach(state.mealItems) { item in
                 mealItemRow(item)
                     .swipeActions(edge: .trailing, allowsFullSwipe: true) {
@@ -295,6 +247,32 @@ struct MealPresetView: View {
                     }
             }
 
+            Button {
+                showPicker = true
+            } label: {
+                Label("Add Food", systemImage: "plus.circle.fill")
+            }
+        } header: {
+            HStack {
+                Text("Current Meal")
+                Spacer()
+                if !state.mealItems.isEmpty {
+                    Button("Clear Meal") { showClearMealConfirmation = true }
+                        .font(.caption)
+                        .textCase(nil)
+                        .tint(.orange)
+                }
+            }
+        } footer: {
+            if !state.mealItems.isEmpty {
+                Text("Tap the amount to pick a fraction or enter the eaten weight. Swipe left to remove.")
+            }
+        }
+        .listRowBackground(Color.chart)
+    }
+
+    private var totalsSection: some View {
+        Section {
             let totals = state.mealTotals
             HStack {
                 Text("Total").fontWeight(.semibold)
@@ -307,15 +285,6 @@ struct MealPresetView: View {
                 ))
                     .font(.subheadline)
                     .multilineTextAlignment(.trailing)
-            }
-        } header: {
-            HStack {
-                Text("Current Meal")
-                Spacer()
-                Button("Clear Meal") { showClearMealConfirmation = true }
-                    .font(.caption)
-                    .textCase(nil)
-                    .tint(.orange)
             }
         }
         .listRowBackground(Color.chart)
@@ -342,7 +311,7 @@ struct MealPresetView: View {
             .accessibilityLabel(Text("Remove one serving"))
 
             Button {
-                quantityEditor = QuantityEditorTarget(item: item, preset: nil)
+                quantityEditor = item
             } label: {
                 Text(verbatim: "\(MealFormat.quantity(item.quantity))×")
                     .font(.body.monospacedDigit().weight(.semibold))
@@ -376,116 +345,6 @@ struct MealPresetView: View {
         return "\(MealFormat.number(amount)) \(item.portionUnit.symbol) · \(nutrients)"
     }
 
-    // MARK: Presets
-
-    private var presetsSection: some View {
-        Section {
-            if presets.isEmpty {
-                Text("No presets yet. Tap \"New Preset\" to create one.")
-                    .foregroundStyle(.secondary)
-            } else if filteredPresets.isEmpty {
-                Text("No presets found.")
-                    .foregroundStyle(.secondary)
-            }
-
-            ForEach(filteredPresets, id: \.objectID) { preset in
-                presetRow(preset)
-                    .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                        Button(role: .destructive) {
-                            presetToDelete = preset
-                        } label: {
-                            Label("Delete", systemImage: "trash")
-                        }
-                        Button {
-                            presetEditor = PresetEditorTarget(preset: preset)
-                        } label: {
-                            Label("Edit", systemImage: "pencil")
-                        }
-                        .tint(.blue)
-                    }
-                    .swipeActions(edge: .leading, allowsFullSwipe: true) {
-                        Button {
-                            openQuantityEditor(for: preset)
-                        } label: {
-                            Label("Amount", systemImage: "slider.horizontal.3")
-                        }
-                        .tint(.green)
-                    }
-                    .contextMenu {
-                        Button {
-                            openQuantityEditor(for: preset)
-                        } label: {
-                            Label("Choose Amount…", systemImage: "slider.horizontal.3")
-                        }
-                        Button {
-                            presetEditor = PresetEditorTarget(preset: preset)
-                        } label: {
-                            Label("Edit Preset", systemImage: "pencil")
-                        }
-                        Button(role: .destructive) {
-                            presetToDelete = preset
-                        } label: {
-                            Label("Delete Preset", systemImage: "trash")
-                        }
-                    }
-            }
-        } header: {
-            Text("Saved Food")
-        } footer: {
-            if !presets.isEmpty {
-                Text("Tap to add a portion. Swipe right or long-press to choose an amount, swipe left to edit or delete.")
-            }
-        }
-        .listRowBackground(Color.chart)
-    }
-
-    private func presetRow(_ preset: MealPresetStored) -> some View {
-        let quantity = state.mealQuantity(for: preset.objectID)
-        return Button {
-            state.addPortion(of: preset)
-        } label: {
-            HStack {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(preset.dish ?? "")
-                        .foregroundStyle(.primary)
-                        .lineLimit(1)
-                    Text(verbatim: "\(preset.portionLabel) · \(presetNutrients(preset))")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                Spacer()
-                if quantity > 0 {
-                    Text(verbatim: "\(MealFormat.quantity(quantity))×")
-                        .font(.subheadline.monospacedDigit().weight(.semibold))
-                        .foregroundStyle(.blue)
-                } else {
-                    Image(systemName: "plus.circle")
-                        .foregroundStyle(.blue)
-                }
-            }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityHint(Text("Adds one serving to the meal"))
-    }
-
-    private func presetNutrients(_ preset: MealPresetStored) -> String {
-        MealFormat.nutrients(
-            carbs: preset.carbs?.decimalValue ?? 0,
-            fat: preset.fat?.decimalValue ?? 0,
-            protein: preset.protein?.decimalValue ?? 0,
-            showFatAndProtein: showFatAndProtein
-        )
-    }
-
-    private func openQuantityEditor(for preset: MealPresetStored) {
-        if let item = state.mealItems.first(where: { $0.id == preset.objectID }) {
-            quantityEditor = QuantityEditorTarget(item: item, preset: nil)
-        } else {
-            quantityEditor = QuantityEditorTarget(item: MealItem(preset: preset, quantity: 1), preset: preset)
-        }
-    }
-
     // MARK: Apply
 
     private var applyButton: some View {
@@ -507,14 +366,213 @@ struct MealPresetView: View {
     }
 }
 
+// MARK: - Choosing food
+
+/// Saved presets to choose from. Several can be ticked and added at once, each with one portion; the amount is set
+/// afterwards on the meal itself. Presets are also created, edited and deleted here.
+struct MealPresetPickerView: View {
+    @Bindable var state: Treatments.StateModel
+
+    @Environment(\.colorScheme) var colorScheme
+    @Environment(\.dismiss) var dismiss
+    @Environment(AppState.self) var appState
+
+    @State private var searchText = ""
+    @State private var selection: [NSManagedObjectID] = []
+    @State private var presetEditor: PresetEditorTarget?
+    @State private var presetToDelete: MealPresetStored?
+
+    @FetchRequest(
+        entity: MealPresetStored.entity(),
+        sortDescriptors: [NSSortDescriptor(key: "dish", ascending: true)]
+    ) var presets: FetchedResults<MealPresetStored>
+
+    private struct PresetEditorTarget: Identifiable {
+        let id = UUID()
+        let preset: MealPresetStored?
+    }
+
+    private var showFatAndProtein: Bool { state.useFPUconversion }
+
+    private var filteredPresets: [MealPresetStored] {
+        let query = searchText.trimmingCharacters(in: .whitespaces)
+        guard !query.isEmpty else { return Array(presets) }
+        return presets.filter { ($0.dish ?? "").localizedCaseInsensitiveContains(query) }
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    Button {
+                        presetEditor = PresetEditorTarget(preset: nil)
+                    } label: {
+                        Label("New Preset", systemImage: "plus")
+                    }
+                }
+                .listRowBackground(Color.chart)
+
+                Section {
+                    if presets.isEmpty {
+                        Text("No presets yet.")
+                            .foregroundStyle(.secondary)
+                    } else if filteredPresets.isEmpty {
+                        Text("No presets found.")
+                            .foregroundStyle(.secondary)
+                    }
+
+                    ForEach(filteredPresets, id: \.objectID) { preset in
+                        presetRow(preset)
+                            .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                                Button(role: .destructive) {
+                                    presetToDelete = preset
+                                } label: {
+                                    Label("Delete", systemImage: "trash")
+                                }
+                                Button {
+                                    presetEditor = PresetEditorTarget(preset: preset)
+                                } label: {
+                                    Label("Edit", systemImage: "pencil")
+                                }
+                                .tint(.blue)
+                            }
+                            .contextMenu {
+                                Button {
+                                    presetEditor = PresetEditorTarget(preset: preset)
+                                } label: {
+                                    Label("Edit Preset", systemImage: "pencil")
+                                }
+                                Button(role: .destructive) {
+                                    presetToDelete = preset
+                                } label: {
+                                    Label("Delete Preset", systemImage: "trash")
+                                }
+                            }
+                    }
+                } header: {
+                    Text("Saved Food")
+                } footer: {
+                    if !presets.isEmpty {
+                        Text("Tick everything that is part of the meal. Swipe left to edit or delete a preset.")
+                    }
+                }
+                .listRowBackground(Color.chart)
+            }
+            .scrollContentBackground(.hidden)
+            .background(appState.trioBackgroundColor(for: colorScheme))
+            .searchable(text: $searchText, prompt: Text("Search presets"))
+            .navigationTitle("Add Food")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(selection.isEmpty ? "Add" : "Add (\(selection.count))") {
+                        addSelection()
+                    }
+                    .disabled(selection.isEmpty)
+                }
+            }
+            .sheet(item: $presetEditor) { target in
+                AddMealPresetView(
+                    preset: target.preset,
+                    displayFatAndProtein: showFatAndProtein,
+                    onSaved: { preset in
+                        state.refreshMealItem(from: preset)
+                        // A newly created preset is meant to be eaten: tick it right away.
+                        if target.preset == nil, !isInMeal(preset), !selection.contains(preset.objectID) {
+                            selection.append(preset.objectID)
+                        }
+                        presetEditor = nil
+                    },
+                    onCancel: { presetEditor = nil }
+                )
+            }
+            .alert(
+                "Delete preset '\(presetToDelete?.dish ?? "")'?",
+                isPresented: Binding(
+                    get: { presetToDelete != nil },
+                    set: { if !$0 { presetToDelete = nil } }
+                ),
+                actions: {
+                    Button("Cancel", role: .cancel) { presetToDelete = nil }
+                    Button("Delete", role: .destructive) {
+                        if let preset = presetToDelete {
+                            selection.removeAll { $0 == preset.objectID }
+                            state.deletePreset(preset)
+                        }
+                        presetToDelete = nil
+                    }
+                },
+                message: { Text("The preset is removed from your list. Your current meal is not changed.") }
+            )
+        }
+    }
+
+    private func isInMeal(_ preset: MealPresetStored) -> Bool {
+        state.mealQuantity(for: preset.objectID) > 0
+    }
+
+    private func presetRow(_ preset: MealPresetStored) -> some View {
+        let inMeal = isInMeal(preset)
+        let isSelected = selection.contains(preset.objectID)
+        return Button {
+            if isSelected {
+                selection.removeAll { $0 == preset.objectID }
+            } else {
+                selection.append(preset.objectID)
+            }
+        } label: {
+            HStack {
+                Image(systemName: inMeal || isSelected ? "checkmark.circle.fill" : "circle")
+                    .font(.title3)
+                    .foregroundStyle(inMeal ? Color.secondary : (isSelected ? Color.blue : Color.secondary))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(preset.dish ?? "")
+                        .foregroundStyle(inMeal ? .secondary : .primary)
+                        .lineLimit(1)
+                    Text(verbatim: "\(preset.portionLabel) · \(presetNutrients(preset))")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                if inMeal {
+                    Text("In meal")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(inMeal)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+
+    private func presetNutrients(_ preset: MealPresetStored) -> String {
+        MealFormat.nutrients(
+            carbs: preset.carbs?.decimalValue ?? 0,
+            fat: preset.fat?.decimalValue ?? 0,
+            protein: preset.protein?.decimalValue ?? 0,
+            showFatAndProtein: showFatAndProtein
+        )
+    }
+
+    private func addSelection() {
+        // Keep the order in which the food was ticked.
+        let chosen = selection.compactMap { id in presets.first { $0.objectID == id } }
+        state.addPresets(chosen)
+        dismiss()
+    }
+}
+
 // MARK: - Quantity editor
 
 /// Popup to set the amount of one meal item: quick fraction buttons, or a free amount
 /// (in the portion's unit, e.g. grams, or in portions when the preset has no size).
 struct MealQuantityEditor: View {
     let item: MealItem
-    /// `false` when the preset is not part of the meal yet.
-    let isInMeal: Bool
     let displayFatAndProtein: Bool
     /// Called with the new number of portions; zero removes the item.
     let onCommit: (Decimal) -> Void
@@ -528,13 +586,11 @@ struct MealQuantityEditor: View {
 
     init(
         item: MealItem,
-        isInMeal: Bool,
         displayFatAndProtein: Bool,
         onCommit: @escaping (Decimal) -> Void,
         onCancel: @escaping () -> Void
     ) {
         self.item = item
-        self.isInMeal = isInMeal
         self.displayFatAndProtein = displayFatAndProtein
         self.onCommit = onCommit
         self.onCancel = onCancel
@@ -577,7 +633,7 @@ struct MealQuantityEditor: View {
                                     .frame(maxWidth: .infinity, minHeight: 36)
                             }
                             .buttonStyle(.bordered)
-                            .tint(value == item.quantity && isInMeal ? Color.blue : Color.gray)
+                            .tint(value == item.quantity ? Color.blue : Color.gray)
                         }
                     }
                     .padding(.vertical, 4)
@@ -623,15 +679,13 @@ struct MealQuantityEditor: View {
                 }
                 .listRowBackground(Color.chart)
 
-                if isInMeal {
-                    Section {
-                        Button("Remove from Meal", role: .destructive) {
-                            onCommit(0)
-                        }
-                        .frame(maxWidth: .infinity, alignment: .center)
+                Section {
+                    Button("Remove from Meal", role: .destructive) {
+                        onCommit(0)
                     }
-                    .listRowBackground(Color.chart)
+                    .frame(maxWidth: .infinity, alignment: .center)
                 }
+                .listRowBackground(Color.chart)
             }
             .scrollContentBackground(.hidden)
             .background(appState.trioBackgroundColor(for: colorScheme))
@@ -643,7 +697,6 @@ struct MealQuantityEditor: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { onCommit(quantity) }
-                        .disabled(!isInMeal && quantity <= 0)
                 }
             }
         }

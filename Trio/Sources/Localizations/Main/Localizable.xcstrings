@@ -1143,12 +1143,22 @@
         }
       }
     },
-    "Adds one serving to the meal" : {
+    "Add (%lld)" : {
       "localizations" : {
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Voegt één portie toe aan de maaltijd"
+            "value" : "Toevoegen (%lld)"
+          }
+        }
+      }
+    },
+    "Add Food" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Voeg eten toe"
           }
         }
       }
@@ -1179,16 +1189,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Hoeveelheid wijzigen"
-          }
-        }
-      }
-    },
-    "Choose Amount…" : {
-      "localizations" : {
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hoeveelheid kiezen…"
           }
         }
       }
@@ -1253,6 +1253,16 @@
         }
       }
     },
+    "In meal" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In maaltijd"
+          }
+        }
+      }
+    },
     "Meal changes not applied yet" : {
       "localizations" : {
         "nl" : {
@@ -1294,12 +1304,22 @@
         }
       }
     },
-    "No presets yet. Tap \"New Preset\" to create one." : {
+    "No presets yet." : {
       "localizations" : {
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Nog geen voorinstellingen. Tik op \"Nieuwe voorkeursinstelling\" om er een te maken."
+            "value" : "Nog geen voorinstellingen."
+          }
+        }
+      }
+    },
+    "Nothing added yet. Choose food from your saved presets to put your meal together." : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nog niets toegevoegd. Kies eten uit je bewaarde voorinstellingen om je maaltijd samen te stellen."
           }
         }
       }
@@ -1428,12 +1448,12 @@
         }
       }
     },
-    "Tap to add a portion. Swipe right or long-press to choose an amount, swipe left to edit or delete." : {
+    "Tap the amount to pick a fraction or enter the eaten weight. Swipe left to remove." : {
       "localizations" : {
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tik om een portie toe te voegen. Veeg naar rechts of houd ingedrukt om een hoeveelheid te kiezen, veeg naar links om te bewerken of te verwijderen."
+            "value" : "Tik op de hoeveelheid om een fractie te kiezen of het gegeten gewicht in te vullen. Veeg naar links om te verwijderen."
           }
         }
       }
@@ -1454,6 +1474,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "De voorinstelling wordt uit je lijst verwijderd. Je huidige maaltijd blijft ongewijzigd."
+          }
+        }
+      }
+    },
+    "Tick everything that is part of the meal. Swipe left to edit or delete a preset." : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vink alles aan wat bij de maaltijd hoort. Veeg naar links om een voorinstelling te bewerken of te verwijderen."
           }
         }
       }
