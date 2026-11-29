@@ -1,0 +1,88 @@
+name: PR commands
+run-name: "PR command on #${{ github.event.issue.number }}"
+
+# Start "Build & Test (branch)" for a pull request by commenting on it, which is
+# easier on a phone than the Actions tab:
+#
+#   /build                      build and run the unit tests
+#   /testflight                 build, test, then deploy to TestFlight
+#   /testflight skip-tests      build (compile only), then deploy to TestFlight
+#
+# Only the repository owner and collaborators can use the commands. The comment
+# gets a 👀 reaction when it is picked up and 🚀 once the run has started (or a
+# reply explaining what went wrong). Progress shows up on the pull request as the
+# "Build & Test" and "TestFlight" status checks.
+#
+# This runs on a small Linux runner for a few seconds; the macOS minutes are
+# only used by the build it starts.
+
+on:
+  issue_comment:
+    types: [created]
+
+permissions:
+  actions: write # start Build & Test
+  issues: write # react to / answer the comment
+  pull-requests: read
+
+jobs:
+  start:
+    name: Start Build & Test
+    if: |
+      github.event.issue.pull_request &&
+      (startsWith(github.event.comment.body, '/build') || startsWith(github.event.comment.body, '/testflight')) &&
+      contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.comment.author_association)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PR_NUMBER: ${{ github.event.issue.number }}
+      COMMENT_ID: ${{ github.event.comment.id }}
+      COMMENT_BODY: ${{ github.event.comment.body }}
+    steps:
+      - name: Acknowledge
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/issues/comments/$COMMENT_ID/reactions" -f content=eyes > /dev/null
+
+      - name: Start Build & Test
+        run: |
+          # Only the first line counts; the command must be the whole first word.
+          LINE=$(printf '%s\n' "$COMMENT_BODY" | head -n 1 | tr -s '[:space:]' ' ' | sed 's/^ //; s/ $//')
+          COMMAND=${LINE%% *}
+          OPTIONS=" ${LINE#"$COMMAND"} "
+          case "$COMMAND" in
+            /build) TESTFLIGHT=false ;;
+            /testflight) TESTFLIGHT=true ;;
+            *) echo "Not a command: '$COMMAND'"; exit 0 ;;
+          esac
+          case "$OPTIONS" in
+            *" skip-tests "*) RUN_TESTS=false ;;
+            *) RUN_TESTS=true ;;
+          esac
+
+          STATE=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq .state)
+          if [ "$STATE" != "open" ]; then
+            gh pr comment "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --body "\`$COMMAND\` only works on an open pull request."
+            exit 0
+          fi
+
+          DEFAULT_BRANCH=$(gh api "repos/$GITHUB_REPOSITORY" --jq .default_branch)
+          echo "Starting Build & Test for PR #$PR_NUMBER (tests: $RUN_TESTS, TestFlight: $TESTFLIGHT) from $DEFAULT_BRANCH"
+          if ! gh workflow run build_and_test.yml --repo "$GITHUB_REPOSITORY" --ref "$DEFAULT_BRANCH" \
+               -f pr_number="$PR_NUMBER" -f run_tests="$RUN_TESTS" -f testflight="$TESTFLIGHT" 2> error.txt; then
+            {
+              echo "Could not start **Build & Test**:"
+              echo '```'
+              cat error.txt
+              echo '```'
+              echo "If it says the workflow is disabled, turn it on in the Actions tab: Build & Test (branch) → Enable workflow."
+            } > reply.md
+            gh pr comment "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --body-file reply.md
+            exit 1
+          fi
+          gh api "repos/$GITHUB_REPOSITORY/issues/comments/$COMMENT_ID/reactions" -f content=rocket > /dev/null
+          {
+            echo "### Started Build & Test for PR #$PR_NUMBER"
+            echo "- Tests: $RUN_TESTS"
+            echo "- TestFlight: $TESTFLIGHT"
+          } >> "$GITHUB_STEP_SUMMARY"
