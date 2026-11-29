@@ -25,8 +25,10 @@ on:
 
 permissions:
   actions: write # start Build & Test, and switch it back on when it was switched off
-  issues: write # react to / answer the comment
-  pull-requests: read
+  # A comment on a pull request is a pull-request comment: reacting to it and
+  # replying need pull-requests: write (issues: write is not enough).
+  issues: write
+  pull-requests: write
 
 jobs:
   start:
@@ -44,6 +46,8 @@ jobs:
       COMMENT_BODY: ${{ github.event.comment.body }}
     steps:
       - name: Acknowledge
+        # A missing reaction must never stop the build from starting.
+        continue-on-error: true
         run: |
           gh api "repos/$GITHUB_REPOSITORY/issues/comments/$COMMENT_ID/reactions" -f content=eyes > /dev/null
 
@@ -100,7 +104,8 @@ jobs:
             gh pr comment "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --body-file reply.md
             exit 1
           fi
-          gh api "repos/$GITHUB_REPOSITORY/issues/comments/$COMMENT_ID/reactions" -f content=rocket > /dev/null
+          gh api "repos/$GITHUB_REPOSITORY/issues/comments/$COMMENT_ID/reactions" -f content=rocket > /dev/null \
+            || echo "::warning::Could not add the 🚀 reaction; the run did start."
           if [ -n "$NOTE" ]; then
             gh pr comment "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --body "$NOTE Started \`$COMMAND\` anyway."
           fi
