@@ -10,8 +10,13 @@ on:
 env:
   GH_PAT: ${{ secrets.GH_PAT }}
   UPSTREAM_REPO: nightscout/Trio
-  UPSTREAM_BRANCH: main # rob/main: always merge upstream main into this branch (it has no same-named upstream branch)
-  TARGET_BRANCH: ${{ github.ref_name }} # target branch on fork to be kept in sync
+  UPSTREAM_BRANCH: main
+  # Fork branch that is kept an exact copy of the upstream branch (fast-forward only).
+  # When it is not the default branch (here: rob/main holds upstream + own changes), upstream
+  # updates reach the default branch as a pull request from this branch instead of being pushed
+  # into it, so they can be checked with "Build & Test" (and deployed to TestFlight) before merging.
+  MIRROR_BRANCH: main
+  TARGET_BRANCH: ${{ github.ref_name }} # branch that is built
 
 jobs:
   # use a single runner for these sequential steps
@@ -20,8 +25,12 @@ jobs:
     name: Check status to decide whether to build
     permissions:
       contents: write
+      pull-requests: write
     outputs:
       NEW_COMMITS: ${{ steps.sync.outputs.has_new_commits }}
+      # New upstream commits only trigger a build when they went straight into the branch that is built
+      # (mirror branch == built branch). Otherwise they wait in a pull request.
+      BUILD_NEW_COMMITS: ${{ steps.sync.outputs.has_new_commits == 'true' && steps.sync.outputs.direct == 'true' }}
       IS_SECOND_IN_MONTH: ${{ steps.date-check.outputs.is_second_instance }}
 
     # Check GH_PAT, sync repository, check day in month
@@ -89,43 +98,80 @@ jobs:
       - name: Checkout target repo
         if: |
           steps.workflow-permission.outputs.has_permission == 'true' &&
-          (vars.SCHEDULED_BUILD != 'false' || vars.SCHEDULED_SYNC != 'false')
+          vars.SCHEDULED_SYNC != 'false' && github.repository_owner != 'nightscout'
         uses: actions/checkout@v5
         with:
           token: ${{ secrets.GH_PAT }}
+          fetch-depth: 0
 
-      # This syncs any target branch to upstream branch of the same name
-      - name: Sync upstream changes
-        if: | # do not run the upstream sync action on the upstream repository
+      # Fast-forwards the mirror branch to upstream. It never merges or rewrites: if the mirror branch
+      # has commits of its own, the step fails and asks to move them to another branch.
+      - name: Update mirror branch from upstream
+        if: |
           steps.workflow-permission.outputs.has_permission == 'true' &&
           vars.SCHEDULED_SYNC != 'false' && github.repository_owner != 'nightscout'
         id: sync
-        uses: aormsby/Fork-Sync-With-Upstream-action@v3.4.2
-        with:
-          target_sync_branch: ${{ env.TARGET_BRANCH }}
-          shallow_since: 6 months ago
-          target_repo_token: ${{ secrets.GH_PAT }}
-          upstream_sync_branch: ${{ env.UPSTREAM_BRANCH }}
-          upstream_sync_repo: ${{ env.UPSTREAM_REPO }}
-
-      # Display a sample message based on the sync output var 'has_new_commits'
-      - name: New commits found
-        if: |
-          steps.workflow-permission.outputs.has_permission == 'true' &&
-          vars.SCHEDULED_SYNC != 'false' && steps.sync.outputs.has_new_commits == 'true'
-        run: echo "New commits were found to sync."
-
-      - name: No new commits
-        if: |
-          steps.workflow-permission.outputs.has_permission == 'true' &&
-          vars.SCHEDULED_SYNC != 'false' && steps.sync.outputs.has_new_commits == 'false'
-        run: echo "There were no new commits."
-
-      - name: Show value of 'has_new_commits'
-        if: steps.workflow-permission.outputs.has_permission == 'true' && vars.SCHEDULED_SYNC != 'false'
+        # A problem here must not stop the monthly build that keeps the TestFlight build from expiring.
+        continue-on-error: true
         run: |
-          echo ${{ steps.sync.outputs.has_new_commits }}
-          echo "NEW_COMMITS=${{ steps.sync.outputs.has_new_commits }}" >> $GITHUB_OUTPUT
+          git fetch --no-tags origin "+refs/heads/$MIRROR_BRANCH:refs/remotes/origin/$MIRROR_BRANCH"
+          git fetch --no-tags "https://github.com/$UPSTREAM_REPO.git" "+refs/heads/$UPSTREAM_BRANCH:refs/remotes/upstream/$UPSTREAM_BRANCH"
+          UPSTREAM_SHA=$(git rev-parse "upstream/$UPSTREAM_BRANCH")
+          MIRROR_SHA=$(git rev-parse "origin/$MIRROR_BRANCH")
+
+          if [ "$TARGET_BRANCH" = "$MIRROR_BRANCH" ]; then DIRECT=true; else DIRECT=false; fi
+          echo "direct=$DIRECT" >> "$GITHUB_OUTPUT"
+          echo "upstream_sha=$UPSTREAM_SHA" >> "$GITHUB_OUTPUT"
+
+          if [ "$UPSTREAM_SHA" = "$MIRROR_SHA" ]; then
+            echo "$MIRROR_BRANCH is up to date with $UPSTREAM_REPO $UPSTREAM_BRANCH (${UPSTREAM_SHA:0:8})."
+            echo "has_new_commits=false" >> "$GITHUB_OUTPUT"
+          elif git merge-base --is-ancestor "$MIRROR_SHA" "$UPSTREAM_SHA"; then
+            git push origin "$UPSTREAM_SHA:refs/heads/$MIRROR_BRANCH"
+            echo "Fast-forwarded $MIRROR_BRANCH to $UPSTREAM_REPO $UPSTREAM_BRANCH (${UPSTREAM_SHA:0:8})."
+            echo "### :arrows_counterclockwise: \`$MIRROR_BRANCH\` updated to upstream ${UPSTREAM_SHA:0:8}" >> "$GITHUB_STEP_SUMMARY"
+            echo "has_new_commits=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::error::$MIRROR_BRANCH has commits that are not in $UPSTREAM_REPO $UPSTREAM_BRANCH. It must stay an exact copy of upstream: move your own commits to another branch (e.g. rob/main) and reset $MIRROR_BRANCH to upstream."
+            exit 1
+          fi
+
+      # When the built branch is not the mirror (rob/main), offer the upstream changes as a pull request.
+      - name: Open pull request with the upstream update
+        if: |
+          steps.sync.outcome == 'success' && steps.sync.outputs.direct == 'false'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GH_PAT }}
+          UPSTREAM_SHA: ${{ steps.sync.outputs.upstream_sha }}
+        run: |
+          git fetch --no-tags origin "+refs/heads/$TARGET_BRANCH:refs/remotes/origin/$TARGET_BRANCH"
+          if git merge-base --is-ancestor "$UPSTREAM_SHA" "origin/$TARGET_BRANCH"; then
+            echo "$TARGET_BRANCH already contains $UPSTREAM_REPO $UPSTREAM_BRANCH (${UPSTREAM_SHA:0:8})."
+            exit 0
+          fi
+          EXISTING=$(gh pr list --repo "$GITHUB_REPOSITORY" --base "$TARGET_BRANCH" --head "$MIRROR_BRANCH" --state open --json number,url --jq '.[0].url // empty')
+          if [ -n "$EXISTING" ]; then
+            echo "The open upstream pull request now includes ${UPSTREAM_SHA:0:8}: $EXISTING"
+            echo "### :inbox_tray: Upstream update waiting in $EXISTING" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          COUNT=$(git rev-list --count "origin/$TARGET_BRANCH..$UPSTREAM_SHA")
+          BODY=$(cat <<EOF
+          $COUNT new commit(s) from [$UPSTREAM_REPO \`$UPSTREAM_BRANCH\`](https://github.com/$UPSTREAM_REPO/commits/$UPSTREAM_BRANCH), up to $UPSTREAM_SHA.
+
+          Opened automatically by "4. Build Trio". \`$MIRROR_BRANCH\` is an exact copy of upstream; this pull request brings those changes into \`$TARGET_BRANCH\`.
+
+          Before merging:
+          1. Resolve conflicts with your own changes, if GitHub reports any.
+          2. Run **Build & Test (branch)** with this pull request's number (optionally with *Deploy to TestFlight* to try it on your phone).
+          3. Merge when it passes. The monthly build of \`$TARGET_BRANCH\` then includes it.
+          EOF
+          )
+          URL=$(gh pr create --repo "$GITHUB_REPOSITORY" --base "$TARGET_BRANCH" --head "$MIRROR_BRANCH" \
+            --title "Upstream update: $UPSTREAM_REPO $UPSTREAM_BRANCH (${UPSTREAM_SHA:0:8})" --body "$BODY")
+          echo "Opened $URL"
+          echo "### :inbox_tray: Upstream update opened as $URL" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Show scheduled build configuration message
         if: steps.workflow-permission.outputs.has_permission != 'true'
@@ -160,7 +206,7 @@ jobs:
     if: |
       github.event_name == 'schedule' &&
         !(vars.SCHEDULED_BUILD != 'false' && needs.check_status.outputs.IS_SECOND_IN_MONTH == 'true') &&
-        !(vars.SCHEDULED_SYNC != 'false' && needs.check_status.outputs.NEW_COMMITS == 'true')
+        !(vars.SCHEDULED_SYNC != 'false' && needs.check_status.outputs.BUILD_NEW_COMMITS == 'true')
     steps:
       - name: Cancel the run
         env:
@@ -183,7 +229,7 @@ jobs:
       if: |
         github.event_name == 'workflow_dispatch' ||
           (vars.SCHEDULED_BUILD != 'false' && needs.check_status.outputs.IS_SECOND_IN_MONTH == 'true') ||
-          (vars.SCHEDULED_SYNC != 'false' && needs.check_status.outputs.NEW_COMMITS == 'true' )
+          (vars.SCHEDULED_SYNC != 'false' && needs.check_status.outputs.BUILD_NEW_COMMITS == 'true' )
 
   # Builds Trio
   build:
@@ -196,7 +242,7 @@ jobs:
       | # builds with manual start; if scheduled: once a month or when new commits are found
       github.event_name == 'workflow_dispatch' ||
         (vars.SCHEDULED_BUILD != 'false' && needs.check_status.outputs.IS_SECOND_IN_MONTH == 'true') ||
-        (vars.SCHEDULED_SYNC != 'false' && needs.check_status.outputs.NEW_COMMITS == 'true' )
+        (vars.SCHEDULED_SYNC != 'false' && needs.check_status.outputs.BUILD_NEW_COMMITS == 'true' )
     steps:
       - name: Select Xcode version
         run: "sudo xcode-select --switch /Applications/Xcode_26.5.app/Contents/Developer"
