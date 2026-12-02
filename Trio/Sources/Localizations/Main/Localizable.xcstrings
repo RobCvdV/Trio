@@ -1089,6 +1089,435 @@
         }
       }
     },
+    "%@ g carbs" : {
+      "comment" : "Carbs of a meal preset or meal item",
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ g kh"
+          }
+        }
+      }
+    },
+    "%@ g carbs from presets" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ g kh uit voorinstellingen"
+          }
+        }
+      }
+    },
+    "%@ g fat" : {
+      "comment" : "Fat of a meal preset or meal item",
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ g vet"
+          }
+        }
+      }
+    },
+    "%@ g protein" : {
+      "comment" : "Protein of a meal preset or meal item",
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ g eiwit"
+          }
+        }
+      }
+    },
+    "1 portion" : {
+      "comment" : "Meal preset without a portion size",
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 portie"
+          }
+        }
+      }
+    },
+    "Add (%lld)" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Toevoegen (%lld)"
+          }
+        }
+      }
+    },
+    "Add Food" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Voeg eten toe"
+          }
+        }
+      }
+    },
+    "Add half a serving" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Halve portie toevoegen"
+          }
+        }
+      }
+    },
+    "Applied to Treatment" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Toegepast op behandeling"
+          }
+        }
+      }
+    },
+    "Apply to Treatment (%@ g)" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Toepassen op behandeling (%@ g)"
+          }
+        }
+      }
+    },
+    "Change amount" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hoeveelheid wijzigen"
+          }
+        }
+      }
+    },
+    "Clear Meal" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Maaltijd wissen"
+          }
+        }
+      }
+    },
+    "Clear the current meal?" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Huidige maaltijd wissen?"
+          }
+        }
+      }
+    },
+    "Current Meal" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Huidige maaltijd"
+          }
+        }
+      }
+    },
+    "Edit Meal Preset" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Maaltijd voorinstelling bewerken"
+          }
+        }
+      }
+    },
+    "Edit Preset" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Voorinstelling bewerken"
+          }
+        }
+      }
+    },
+    "Enter Amount" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hoeveelheid invoeren"
+          }
+        }
+      }
+    },
+    "In meal" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In maaltijd"
+          }
+        }
+      }
+    },
+    "Meal changes not applied yet" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wijzigingen in maaltijd nog niet toegepast"
+          }
+        }
+      }
+    },
+    "Meal from presets" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Maaltijd uit voorinstellingen"
+          }
+        }
+      }
+    },
+    "ml" : {
+      "comment" : "Milliliters, unit of a meal portion",
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ml"
+          }
+        }
+      }
+    },
+    "No presets found." : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Geen voorinstellingen gevonden."
+          }
+        }
+      }
+    },
+    "No presets yet." : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nog geen voorinstellingen."
+          }
+        }
+      }
+    },
+    "Nothing added yet. Choose food from your saved presets to put your meal together." : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nog niets toegevoegd. Kies eten uit je bewaarde voorinstellingen om je maaltijd samen te stellen."
+          }
+        }
+      }
+    },
+    "pcs" : {
+      "comment" : "Pieces, unit of a meal portion",
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "st."
+          }
+        }
+      }
+    },
+    "Per Portion" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Per portie"
+          }
+        }
+      }
+    },
+    "Pieces" : {
+      "comment" : "Meal portion unit picker: pieces",
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stuks"
+          }
+        }
+      }
+    },
+    "portion" : {
+      "comment" : "A meal preset portion without a size, e.g. '1 portion'",
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "portie"
+          }
+        }
+      }
+    },
+    "Portion" : {
+      "comment" : "Meal portion unit picker: no size",
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Portie"
+          }
+        }
+      }
+    },
+    "Portion Size" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Portiegrootte"
+          }
+        }
+      }
+    },
+    "Portions" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Porties"
+          }
+        }
+      }
+    },
+    "Portions of %@" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Porties van %@"
+          }
+        }
+      }
+    },
+    "Quick Choice" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Snelkeuze"
+          }
+        }
+      }
+    },
+    "Remove from Meal" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uit maaltijd verwijderen"
+          }
+        }
+      }
+    },
+    "Remove half a serving" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Halve portie verwijderen"
+          }
+        }
+      }
+    },
+    "Result" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Resultaat"
+          }
+        }
+      }
+    },
+    "Search presets" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zoek voorinstellingen"
+          }
+        }
+      }
+    },
+    "Tap the amount to pick a fraction or enter the eaten weight. Swipe left to remove." : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tik op de hoeveelheid om een fractie te kiezen of het gegeten gewicht in te vullen. Veeg naar links om te verwijderen."
+          }
+        }
+      }
+    },
+    "The nutrients below are per portion of %@. When using the preset you can pick a fraction or enter the eaten amount." : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "De voedingswaarden hieronder zijn per portie van %@. Bij gebruik kun je een fractie kiezen of de gegeten hoeveelheid invullen."
+          }
+        }
+      }
+    },
+    "The preset is removed from your list. Your current meal is not changed." : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "De voorinstelling wordt uit je lijst verwijderd. Je huidige maaltijd blijft ongewijzigd."
+          }
+        }
+      }
+    },
+    "Tick everything that is part of the meal. Swipe left to edit or delete a preset." : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vink alles aan wat bij de maaltijd hoort. Veeg naar links om een voorinstelling te bewerken of te verwijderen."
+          }
+        }
+      }
+    },
+    "Unit" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eenheid"
+          }
+        }
+      }
+    },
     " " : {
       "localizations" : {
         "bg" : {
