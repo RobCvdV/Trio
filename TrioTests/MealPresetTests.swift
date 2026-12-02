@@ -173,6 +173,45 @@ private func dec(_ string: String) -> Decimal {
         #expect(MealFormat.nutrients(carbs: dec("12.5"), fat: 0, protein: 0, showFatAndProtein: false) == "12.5 g carbs")
     }
 
+    @Test("The step buttons read −1, −½, +½, +1") func stepButtonLabels() {
+        #expect(MealFormat.quantitySteps.map(MealFormat.stepLabel) == ["−1", "−½", "+½", "+1"])
+    }
+
+    @Test(
+        "Stepping the amount in the popup",
+        arguments: [
+            ("1", "0.5", "1.5"), // +½ on one portion
+            ("1.5", "0.5", "2"), // +½ lands on a whole portion
+            ("0.5", "1", "1.5"), // +1 on half a portion
+            ("2.25", "-0.5", "1.75"), // −½ keeps the quarter
+            ("1", "-1", "0"), // −1 down to nothing: Done then removes the item
+            ("0.5", "-1", "0"), // never below zero
+            ("0", "-0.5", "0")
+        ]
+    ) func steppingAmounts(from: String, step: String, expected: String) {
+        let result = MealFormat.stepped(dec(from), by: dec(step))
+        #expect(result == dec(expected))
+        #expect(MealFormat.quantity(result) == MealFormat.quantity(dec(expected)))
+    }
+
+    @Test("A stepped amount equals the matching quick choice, so that button is highlighted") func steppedMatchesQuickChoice() {
+        let two = MealFormat.stepped(dec("1.5"), by: dec("0.5"))
+        #expect(MealFormat.quickQuantities.contains { MealFormat.canonical($0) == two })
+        let threeQuarters = MealFormat.stepped(dec("0.25"), by: dec("0.5"))
+        #expect(MealFormat.quickQuantities.contains { MealFormat.canonical($0) == threeQuarters })
+    }
+
+    @Test("+1 on 150 g of rice (100 g portions) gives 2½ portions, 250 g") @MainActor func steppingTypedWeight() async throws {
+        let fixture = try await MealFixture()
+        let rice = try fixture.rice()
+        let item = MealItem(preset: rice, quantity: 1)
+        let quantity = MealFormat.stepped(item.quantity(forAmount: 150), by: 1)
+
+        #expect(quantity == dec("2.5"))
+        #expect(MealFormat.canonical(quantity * item.portionAmount!) == 250)
+        #expect(MealFormat.quantity(quantity) == "2½")
+    }
+
     @Test("The unit picker offers every unit with its own label") func unitPickerLabels() {
         #expect(MealPortionUnit.allCases.map(\.pickerLabel) == ["Portion", "g", "ml", "Pieces"])
         #expect(Set(MealPortionUnit.allCases.map(\.id)).count == MealPortionUnit.allCases.count)

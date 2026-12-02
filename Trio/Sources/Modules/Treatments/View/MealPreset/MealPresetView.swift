@@ -104,6 +104,26 @@ enum MealFormat {
         Decimal(3) / 2, 2, Decimal(5) / 2, 3
     ]
 
+    /// The −1, −½, +½ and +1 buttons below the quick choices in the amount popup.
+    static let quantitySteps: [Decimal] = [-1, Decimal(-1) / 2, Decimal(1) / 2, 1]
+
+    /// The amount after pressing a step button: never below zero, and a canonical `Decimal` (1.5 + 0.5 gives 2,
+    /// not "2.0") so it compares equal to the quick-choice values and highlights the matching one.
+    static func stepped(_ quantity: Decimal, by step: Decimal) -> Decimal {
+        canonical(max(0, quantity + step))
+    }
+
+    /// Re-reads a `Decimal` from its own digits, which removes trailing zeros from its internal form.
+    /// Foundation's `Decimal ==` can treat 2.0 and 2 as different.
+    static func canonical(_ value: Decimal) -> Decimal {
+        Decimal(string: NSDecimalNumber(decimal: value).stringValue, locale: Locale(identifier: "en_US_POSIX")) ?? value
+    }
+
+    /// "+½", "−1": label of a step button.
+    static func stepLabel(_ step: Decimal) -> String {
+        (step < 0 ? "−" : "+") + quantity(step < 0 ? -step : step)
+    }
+
     private static let numberFormatter: NumberFormatter = {
         let formatter = NumberFormatter()
         formatter.numberStyle = .decimal
@@ -619,6 +639,22 @@ struct MealQuantityEditor: View {
         )
     }
 
+    private func applyStep(_ step: Decimal) {
+        quantity = MealFormat.stepped(quantity, by: step)
+        if let portionAmount = item.portionAmount {
+            amount = MealFormat.canonical(quantity * portionAmount)
+        }
+    }
+
+    private func stepAccessibilityLabel(_ step: Decimal) -> LocalizedStringKey {
+        switch step {
+        case -1: "Remove one serving"
+        case 1: "Add one serving"
+        case let value where value < 0: "Remove half a serving"
+        default: "Add half a serving"
+        }
+    }
+
     var body: some View {
         NavigationStack {
             Form {
@@ -633,7 +669,25 @@ struct MealQuantityEditor: View {
                                     .frame(maxWidth: .infinity, minHeight: 36)
                             }
                             .buttonStyle(.bordered)
-                            .tint(value == item.quantity ? Color.blue : Color.gray)
+                            .tint(MealFormat.canonical(value) == MealFormat.canonical(quantity) ? Color.blue : Color.gray)
+                        }
+                    }
+                    .padding(.vertical, 4)
+
+                    // Step from the current amount without closing the popup; Done saves it.
+                    HStack(spacing: 8) {
+                        ForEach(MealFormat.quantitySteps, id: \.self) { step in
+                            Button {
+                                applyStep(step)
+                            } label: {
+                                Text(verbatim: MealFormat.stepLabel(step))
+                                    .font(.body.monospacedDigit().weight(.semibold))
+                                    .frame(maxWidth: .infinity, minHeight: 36)
+                            }
+                            .buttonStyle(.bordered)
+                            .tint(step < 0 ? Color.orange : Color.green)
+                            .disabled(step < 0 && quantity <= 0)
+                            .accessibilityLabel(Text(stepAccessibilityLabel(step)))
                         }
                     }
                     .padding(.vertical, 4)

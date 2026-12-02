@@ -1163,6 +1163,16 @@
         }
       }
     },
+    "Add half a serving" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Halve portie toevoegen"
+          }
+        }
+      }
+    },
     "Applied to Treatment" : {
       "localizations" : {
         "nl" : {
@@ -1424,6 +1434,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Uit maaltijd verwijderen"
+          }
+        }
+      }
+    },
+    "Remove half a serving" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Halve portie verwijderen"
           }
         }
       }
