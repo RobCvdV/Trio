@@ -61,7 +61,7 @@ permissions:
 jobs:
   build-and-test:
     name: Build & Test
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 90
     # Opt-in on push: macOS runner minutes are limited, so only build when asked.
     if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[build]')
@@ -70,7 +70,7 @@ jobs:
       head_sha: ${{ steps.target.outputs.head_sha }}
 
     env:
-      DESTINATION: "platform=iOS Simulator,name=iPhone 17,OS=26.2"
+      DESTINATION: "platform=iOS Simulator,name=iPhone 17,OS=27.0"
       RUN_TESTS: ${{ github.event_name != 'workflow_dispatch' || inputs.run_tests }}
       PR_NUMBER: ${{ inputs.pr_number }}
       GH_TOKEN: ${{ github.token }}
@@ -121,7 +121,7 @@ jobs:
           echo "### Building $WHAT" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Select Xcode version
-        run: sudo xcode-select -s /Applications/Xcode_26.2.app/Contents/Developer
+        run: sudo xcode-select -s /Applications/Xcode_27.0.app/Contents/Developer
 
       - name: Checkout code
         uses: actions/checkout@v5
@@ -418,7 +418,7 @@ jobs:
     name: TestFlight
     needs: build-and-test
     if: inputs.testflight && inputs.pr_number != '' && needs.build-and-test.result == 'success'
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 90
     env:
       GH_TOKEN: ${{ github.token }}
@@ -435,7 +435,7 @@ jobs:
             -f description="Building for TestFlight…" -f target_url="$RUN_URL" > /dev/null
 
       - name: Select Xcode version
-        run: "sudo xcode-select --switch /Applications/Xcode_26.5.app/Contents/Developer"
+        run: "sudo xcode-select --switch /Applications/Xcode_27.0.app/Contents/Developer"
 
       - name: Checkout pull request
         uses: actions/checkout@v5

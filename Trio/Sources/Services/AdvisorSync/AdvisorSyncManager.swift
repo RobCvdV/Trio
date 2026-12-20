@@ -98,13 +98,13 @@ final class BaseAdvisorSyncManager: AdvisorSyncManager, Injectable {
             let msg = String(
                 localized: "Pushed \(export.glucose.count) glucose, \(export.insulin.count) insulin, \(export.determinations.count) determinations"
             )
-            debug(.service, "AdvisorSync: \(msg)")
+            debug(.storage, "AdvisorSync: \(msg)")
             status = AdvisorSyncStatus(date: Date(), success: true, message: msg)
         } catch let error as AdvisorSyncError {
-            warning(.service, "AdvisorSync: sync failed: \(error)")
+            warning(.storage, "AdvisorSync: sync failed: \(error)")
             status = AdvisorSyncStatus(date: Date(), success: false, message: error.message)
         } catch {
-            warning(.service, "AdvisorSync: sync failed: \(error)")
+            warning(.storage, "AdvisorSync: sync failed: \(error)")
             status = AdvisorSyncStatus(date: Date(), success: false, message: (error as NSError).localizedDescription)
         }
         statusLock.lock(); _lastStatus = status; statusLock.unlock()
