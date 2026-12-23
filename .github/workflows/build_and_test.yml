@@ -4,8 +4,10 @@ run-name: "Build & Test (${{ inputs.pr_number && format('PR #{0}', inputs.pr_num
 # Compile check + unit tests + code coverage for a feature branch, without
 # signing, archiving or uploading to TestFlight.
 #
-# - On pushes to claude/** branches it only runs when the head commit message
-#   contains "[build]", so it costs no runner minutes unless asked for.
+# - Only starts by hand (or from a /build or /testflight comment on a PR, see
+#   pr_commands.yml). There is deliberately no push trigger: every push would
+#   create a (skipped) run, and GitHub switches off workflows in forks that pile
+#   up runs like that.
 # - Can be started by hand for any branch: Actions > "Build & Test (branch)" >
 #   Run workflow, then pick the branch in "Use workflow from".
 # - Can be started by hand for a pull request: fill in "Pull request number".
@@ -39,16 +41,8 @@ on:
         description: "Branch to compare against for 'changed files' coverage (empty: the PR's base, or rob/main)"
         type: string
         default: ""
-  push:
-    branches:
-      - "claude/**"
-    paths-ignore:
-      - "**.md"
-      - "**/README"
-      - "**.txt"
-      - "**.xcstrings"
 
-# A push without "[build]" must not cancel a run that is still going.
+# A second request for the same PR or branch waits for the running one.
 concurrency:
   group: ${{ github.workflow }}-${{ inputs.pr_number && format('pr-{0}', inputs.pr_number) || github.ref }}
   cancel-in-progress: false
@@ -63,15 +57,13 @@ jobs:
     name: Build & Test
     runs-on: xcode-27
     timeout-minutes: 90
-    # Opt-in on push: macOS runner minutes are limited, so only build when asked.
-    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[build]')
     outputs:
       ref: ${{ steps.target.outputs.ref }}
       head_sha: ${{ steps.target.outputs.head_sha }}
 
     env:
       DESTINATION: "platform=iOS Simulator,name=iPhone 17,OS=27.0"
-      RUN_TESTS: ${{ github.event_name != 'workflow_dispatch' || inputs.run_tests }}
+      RUN_TESTS: ${{ inputs.run_tests }}
       PR_NUMBER: ${{ inputs.pr_number }}
       GH_TOKEN: ${{ github.token }}
       RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
